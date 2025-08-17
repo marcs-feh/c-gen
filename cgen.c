@@ -568,5 +568,5 @@ String str_repeat(String str, usize count, Arena* a){
 	res.v = buf;
 	res.len = str.len * count;
 	return res;
-}
+	}
 

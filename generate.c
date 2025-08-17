@@ -46,15 +46,27 @@ bool str_builder_append(StringBuilder* sb, String s){
 	return true;
 }
 
-// String str_replace(String str, String sub, isize count, Arena* arena){usize restore = arena->offset;
-// 	StringBuilder sb = str_builder_create(arena);
+String str_replace(String str, String pattern, String repl, usize count, Arena* arena){
+	StringBuilder sb = str_builder_create(arena);
 
-// 	str_find_all(str, sub, arena);
-// 	while(count){
-// 		isize pos = str_find();
-// 		count -= 1;
-// 	}
-// }
+	StringFindResult matches = str_find_all(str, pattern, 0, arena);
+	usize n = min(count, matches.len);
+
+	usize previous_match = 0;
+
+	for(usize i = 0; i < n; i += 1){
+		usize m = matches.v[i];
+		String unmatched = slice(str, previous_match, m);
+		str_builder_append(&sb, unmatched);
+		str_builder_append(&sb, repl);
+		previous_match = m + pattern.len;
+	}
+
+	String remaining = skip(str, previous_match);
+	str_builder_append(&sb, remaining);
+
+	return (String){(char const*)sb.buf, sb.len};
+}
 
 #define $S(X) (int)(X).len, (X).v
 
@@ -114,15 +126,14 @@ int main(){
 
 	ByteBuffer file_raw = file_read(Str("cgen.c"), &main_arena);
 
-	String file = {(char const*)file_raw.v, file_raw.len};
+	// String file = {(char const*)file_raw.v, file_raw.len};
+	String file = Str("Hellope worldpe");
 
-	String pattern = Str("\n");
-	StringFindResult matches = str_find_all(file, pattern, 0, &main_arena);
+	String pattern = Str("p");
+	String repl = Str("!");
+	String newstr = str_replace(file, pattern, repl, -1, &main_arena);
+	printf("'%.*s'\n", $S(newstr));
 
-	for(usize i = 0; i < matches.len; i++){
-		String m = slice(file, (usize)(matches.v[i]), (usize)(matches.v[i] + pattern.len));
-		printf("%td > ''%.*s''\n", matches.v[i], $S(m));
-	}
-	printf("Matched %td\n", matches.len);
+
 }
 
