@@ -17,78 +17,6 @@ void init(){
 	#undef main_arena_size
 }
 
-
-isize str_find(String str, String sub){
-	if(sub.len > str.len){ return -1; }
-
-	for(usize i = 0; i <= (str.len - sub.len); i += 1){
-		if(mem_compare(&str.v[i], sub.v, sub.len) == 0){
-			return i;
-		}
-	}
-
-	return -1;
-}
-
-usize str_find_all(String str, String sub, isize** matches_out, Arena* arena){
-	struct {
-		isize* v;
-		usize len;
-		usize cap;
-	} matches;
-
-	matches.cap = 2;
-	matches.len = 0;
-	matches.v   = arena_make(arena, usize, matches.cap);
-
-	String current = str;
-
-	isize pos = -2;
-	while(1){
-		pos = str_find(current, sub);
-		if(pos < 0){
-			break;
-		}
-
-		/* Append match */ {
-			if(matches.len >= matches.cap){
-				usize new_cap = max(16, matches.cap * 2);
-				bool ok = arena_resize_array(arena, matches.v, new_cap);
-				if(!ok){
-					panic("Unimlpemnted");
-				}
-				matches.cap = new_cap;
-			}
-			matches.v[matches.len] = pos;
-			matches.len += 1;
-		}
-
-		current = skip(current, (usize)pos + 1);
-		if(current.len < sub.len){
-			break;
-		}
-	}
-
-	arena_resize(arena, matches.v, matches.len * sizeof(matches.v[0]));
-	*matches_out = matches.v;
-	return matches.len;
-}
-
-String str_repeat(String str, usize count, Arena* a){
-	String res = {0};
-	char* buf = arena_make(a, char, count * str.len);
-	if(!buf){ return res; }
-
-	for(usize i = 0; i < count; i += 1){
-		usize offset = i * str.len;
-		mem_copy(&buf[offset], str.v, str.len);
-	}
-
-	res.v = buf;
-	res.len = str.len * count;
-	return res;
-}
-
 typedef struct StringBuilder StringBuilder;
 
 struct StringBuilder {
@@ -106,7 +34,7 @@ StringBuilder str_builder_create(Arena* a){
 
 bool str_builder_append(StringBuilder* sb, String s){
 	if((sb->len + s.len) >= sb->cap){
-		usize new_cap = max(16, (sb->cap * 100) / 50);
+		usize new_cap = max(16, sb->cap * 2);
 		void* new_data = arena_realloc_array(sb->arena, sb->buf, sb->cap, new_cap);
 		if(!new_data){ return false; }
 		sb->buf = new_data;
@@ -118,11 +46,10 @@ bool str_builder_append(StringBuilder* sb, String s){
 	return true;
 }
 
+// String str_replace(String str, String sub, isize count, Arena* arena){usize restore = arena->offset;
+// 	StringBuilder sb = str_builder_create(arena);
 
-// String str_replace(String str, String sub, isize count, Arena* arena){
-// 	usize restore = arena->offset;
-// 	StringBuilder str_builder_create(arena);
-
+// 	str_find_all(str, sub, arena);
 // 	while(count){
 // 		isize pos = str_find();
 // 		count -= 1;
@@ -131,16 +58,71 @@ bool str_builder_append(StringBuilder* sb, String s){
 
 #define $S(X) (int)(X).len, (X).v
 
+typedef struct ByteBuffer ByteBuffer;
+
+struct ByteBuffer {
+	u8* v;
+	usize len;
+};
+
+ByteBuffer file_read(String path, Arena* arena){
+	FILE* handle = NULL;
+	usize file_size = 0;
+	ByteBuffer result = {0};
+	usize restore_offset = arena->offset;
+
+	/* Open file */ {
+		ArenaRegion reg = arena_region_begin(arena);
+		cstring path_temp = str_clone_to_cstring(path, arena);
+
+		handle = fopen(path_temp, "rb");
+		arena_region_end(reg);
+	}
+
+	if(!handle){ goto error; }
+
+	/* Get file size */ {
+		fseek(handle, 0, SEEK_END);
+		usize end = ftell(handle);
+		rewind(handle);
+		usize begin = ftell(handle);
+		file_size = end - begin;
+	}
+
+	result.v = arena_make(arena, u8, file_size + 1);
+	if(!result.v){ goto error; }
+
+	if(fread(result.v, 1, file_size, handle) < 0){
+		goto error;
+	}
+
+	result.v[file_size] = 0;
+	result.len = file_size;
+
+	fclose(handle);
+
+	return result;
+
+error:
+	fclose(handle);
+	arena->offset = restore_offset;
+	return result;
+}
+
 int main(){
 	init();
 
-	String s = Str("Hellope!");
-	printf("String: '%.*s'\n", $S(s));
-	s = take(s, s.len);
+	ByteBuffer file_raw = file_read(Str("cgen.c"), &main_arena);
 
-	int rep = 78;
-	String repeated = str_repeat(s, rep, &main_arena);
-	printf("Rep(%d): '%.*s'\n",rep, $S(repeated));
+	String file = {(char const*)file_raw.v, file_raw.len};
 
+	String pattern = Str("\n");
+	StringFindResult matches = str_find_all(file, pattern, 0, &main_arena);
 
+	for(usize i = 0; i < matches.len; i++){
+		String m = slice(file, (usize)(matches.v[i]), (usize)(matches.v[i] + pattern.len));
+		printf("%td > ''%.*s''\n", matches.v[i], $S(m));
+	}
+	printf("Matched %td\n", matches.len);
 }
+

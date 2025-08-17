@@ -289,7 +289,7 @@ String arena_printf(Arena* arena, char const* fmt, ...){
 #define arena_make(arena, type, count) arena_alloc((arena), sizeof(type) * (count), alignof(type))
 
 #define arena_resize_array(arena, ptr, new_count) \
-	arena_resize((arena), (ptr), sizeof(ptr[0]) * (new_count))
+	arena_resize((arena), (ptr), sizeof((ptr)[0]) * (new_count))
 
 #define arena_realloc_array(arena, ptr, old_count, new_count) \
 	arena_realloc((arena), (ptr), sizeof(ptr[0]) * (old_count), sizeof(ptr[0]) * (new_count), alignof(typeof(ptr[0])))
@@ -487,3 +487,86 @@ RuneEncoded rune_encode(rune r){
 		return result;
 	}
 }
+
+typedef struct StringFindResult StringFindResult;
+
+struct StringFindResult {
+	isize* v;
+	usize  len;
+};
+
+isize str_find(String str, String sub, usize offset){
+	if(sub.len > str.len){ return -1; }
+	ensure(offset <= str.len, "Invalid search offset");
+
+	for(usize i = offset; i <= (str.len - sub.len); i += 1){
+		if(mem_compare(&str.v[i], sub.v, sub.len) == 0){
+			return i;
+		}
+	}
+
+	return -1;
+}
+
+StringFindResult str_find_all(String str, String sub, usize offset, Arena* arena){
+	struct {
+		isize* v;
+		usize len;
+		usize cap;
+	} matches;
+
+	matches.cap = 8;
+	matches.len = 0;
+	matches.v = arena_make(arena, usize, matches.cap);
+
+	usize arena_restore = arena->offset;
+	StringFindResult result = {0};
+
+	while(1){
+		isize pos = str_find(str, sub, offset);
+		if(pos < 0){
+			break;
+		}
+
+		/* Append match */ {
+			if(matches.len >= matches.cap){
+				usize new_cap = max(16, (matches.cap * 125) / 100);
+				bool ok = arena_resize_array(arena, matches.v, new_cap);
+				if(!ok){
+					arena->offset = arena_restore;
+					return result;
+				}
+				matches.cap = new_cap;
+			}
+			matches.v[matches.len] = pos;
+			matches.len += 1;
+		}
+
+		offset = pos + 1;
+		if(offset >= str.len){
+			break;
+		}
+	}
+
+	arena_resize_array(arena, matches.v, matches.len);
+	result.v   = matches.v;
+	result.len = matches.len;
+
+	return result;
+}
+
+String str_repeat(String str, usize count, Arena* a){
+	String res = {0};
+	char* buf = arena_make(a, char, count * str.len);
+	if(!buf){ return res; }
+
+	for(usize i = 0; i < count; i += 1){
+		usize offset = i * str.len;
+		mem_copy(&buf[offset], str.v, str.len);
+	}
+
+	res.v = buf;
+	res.len = str.len * count;
+	return res;
+}
+
