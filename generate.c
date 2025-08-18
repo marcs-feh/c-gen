@@ -68,6 +68,20 @@ String str_replace(String str, String pattern, String repl, usize count, Arena* 
 	return (String){(char const*)sb.buf, sb.len};
 }
 
+String str_replace2(String str, String pattern, String repl, usize count, Arena* arena){
+	StringBuilder sb = str_builder_create(arena);
+
+	isize previous_match = 0;
+	while(1){
+		isize match = str_find(str, pattern);
+		if(match < 0) break;
+
+	}
+
+}
+
+
+
 #define $S(X) (int)(X).len, (X).v
 
 typedef struct ByteBuffer ByteBuffer;
@@ -127,10 +141,10 @@ int main(){
 	ByteBuffer file_raw = file_read(Str("cgen.c"), &main_arena);
 
 	// String file = {(char const*)file_raw.v, file_raw.len};
-	String file = Str("Hellope worldpe");
+	String file = Str("Hellope     worldpe");
 
-	String pattern = Str("p");
-	String repl = Str("!");
+	String pattern = Str(" ");
+	String repl = Str("");
 	String newstr = str_replace(file, pattern, repl, -1, &main_arena);
 	printf("'%.*s'\n", $S(newstr));
 
